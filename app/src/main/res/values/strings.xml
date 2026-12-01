@@ -1,0 +1,53 @@
+<resources>
+    <string name="app_name">PaisaFlow</string>
+
+    <!-- Auth -->
+    <string name="auth_tagline">Track every rupee with calm clarity</string>
+    <string name="auth_subtitle">Smart INR expense tracking, visual monthly insights, category budgets, and seamless offline-first cloud sync.</string>
+    <string name="auth_google_button">Continue with Google</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="auth_feature_inr">Exact paise-level INR precision</string>
+    <string name="auth_feature_charts">Monthly pie &amp; 6-month trend charts</string>
+    <string name="auth_feature_offline">Works offline &amp; syncs automatically</string>
+
+    <!-- Navigation -->
+    <string name="nav_expenses">Expenses</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_budgets">Budgets</string>
+
+    <!-- Common Actions -->
+    <string name="action_add_expense">Add Expense</string>
+    <string name="action_edit_expense">Edit Expense</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_manage_categories">Categories</string>
+    <string name="action_add_category">New Category</string>
+    <string name="action_set_budget">Set Limit</string>
+    <string name="action_remove_budget">Remove Limit</string>
+
+    <!-- Labels -->
+    <string name="label_total_spent_month">Total Spent</string>
+    <string name="label_amount_inr">Amount (₹)</string>
+    <string name="label_category">Category</string>
+    <string name="label_date">Date</string>
+    <string name="label_payment_method">Payment Method</string>
+    <string name="label_note_optional">Note (optional)</string>
+    <string name="label_offline_pending">Offline · Pending sync</string>
+    <string name="label_synced">Synced</string>
+    <string name="label_theme_mode">Appearance</string>
+
+    <!-- Empty States & Messages -->
+    <string name="empty_expenses_title">No expenses for this month</string>
+    <string name="empty_expenses_subtitle">Tap the + button to log your first rupee spent. Works even without internet.</string>
+    <string name="empty_reports_title">Not enough data yet</string>
+    <string name="empty_reports_subtitle">Add a few expenses to see your category split and 6-month spending rhythm.</string>
+    <string name="expense_deleted_snackbar">Expense deleted</string>
+    <string name="cd_prev_month">Previous month</string>
+    <string name="cd_next_month">Next month</string>
+    <string name="cd_theme_toggle">Switch theme</string>
+    <string name="cd_account_menu">Account menu</string>
+    <string name="cd_delete_expense">Delete expense</string>
+</resources>

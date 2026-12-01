@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "Expense": {
+      "title": "Expense",
+      "description": "A user expense entry with amount stored strictly as a positive integer in paise.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Positive integer amount in Indian paise (1 INR = 100 paise)."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Identifier referencing a default or user-created category."
+        },
+        "dateMillis": {
+          "type": "integer",
+          "description": "UTC epoch milliseconds representing the expense date."
+        },
+        "yearMonth": {
+          "type": "string",
+          "description": "Month key in YYYY-MM format for monthly grouping and reporting."
+        },
+        "note": {
+          "type": "string",
+          "description": "Short expense description or memo (0 to 200 characters)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "UPI", "CARD"],
+          "description": "Payment mode used for the expense."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "amountPaise",
+        "categoryId",
+        "dateMillis",
+        "yearMonth",
+        "note",
+        "paymentMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A user-defined expense category with icon key and ARGB color value.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the category (1 to 32 characters)."
+        },
+        "iconKey": {
+          "type": "string",
+          "description": "Lowercase identifier mapping to a Material icon in the Android app."
+        },
+        "colorHex": {
+          "type": "integer",
+          "description": "32-bit unsigned ARGB color integer."
+        },
+        "custom": {
+          "type": "boolean",
+          "description": "True when created by the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "iconKey",
+        "colorHex",
+        "custom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "A monthly spending limit for a single expense category, stored as positive integer paise.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category ID this monthly budget applies to."
+        },
+        "limitPaise": {
+          "type": "integer",
+          "description": "Positive integer monthly budget limit in Indian paise."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "categoryId",
+        "limitPaise",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": {
+        "$ref": "#/entities/Expense"
+      },
+      "description": "User-scoped personal expense entries stored in integer paise."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/Category"
+      },
+      "description": "User-scoped custom expense categories."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": {
+        "$ref": "#/entities/Budget"
+      },
+      "description": "User-scoped monthly spending limits per category."
+    }
+  }
+}

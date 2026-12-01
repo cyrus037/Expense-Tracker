@@ -1,0 +1,6 @@
+{
+  "name": "PaisaFlow",
+  "description": "Personal INR expense tracker with custom categories, monthly budgets, spending charts, Google Sign-In, and offline-first Cloud Firestore sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
