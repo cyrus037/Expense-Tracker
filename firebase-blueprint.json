@@ -138,6 +138,62 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "StatementSettings": {
+      "title": "StatementSettings",
+      "description": "User preferences for monthly automatic statement preparation and email delivery.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Email address that receives statements (0 to 120 characters)."
+        },
+        "autoMonthlyEnabled": {
+          "type": "boolean",
+          "description": "Whether monthly statement preparation is enabled."
+        },
+        "deliveryDayOfMonth": {
+          "type": "integer",
+          "description": "Preferred day of the month (1 to 28) to prepare the previous month's statement."
+        },
+        "includeTransactions": {
+          "type": "boolean",
+          "description": "Include itemized transactions in generated PDF statements."
+        },
+        "includeBudgets": {
+          "type": "boolean",
+          "description": "Include category budget health in generated PDF statements."
+        },
+        "lastSentYearMonth": {
+          "type": "string",
+          "description": "Most recent YYYY-MM statement marked as sent, or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "recipientEmail",
+        "autoMonthlyEnabled",
+        "deliveryDayOfMonth",
+        "includeTransactions",
+        "includeBudgets",
+        "lastSentYearMonth",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -158,6 +214,12 @@
         "$ref": "#/entities/Budget"
       },
       "description": "User-scoped monthly spending limits per category."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/StatementSettings"
+      },
+      "description": "User-scoped statement schedule and email summary preferences (settingId = statement)."
     }
   }
 }

@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ForwardToInbox
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,6 +67,7 @@ fun ReportsScreen(
     onNextMonth: () -> Unit,
     onJumpToCurrentMonth: () -> Unit,
     onSelectMonth: (YearMonthKey) -> Unit,
+    onOpenStatementCenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var highlightedCategoryId by remember(dashboard.selectedMonth) { mutableStateOf<String?>(null) }
@@ -88,6 +91,67 @@ fun ReportsScreen(
                 hasPendingWrites = dashboard.hasPendingWrites,
                 fromCache = dashboard.fromCache
             )
+        }
+
+        // Email Statement & Mid-Month Request Card
+        item(key = "statement_action_card") {
+            val settings = dashboard.statementSettings.settings
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(onClick = onOpenStatementCenter)
+                    .testTag("reports_statement_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ForwardToInbox,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Email Statement",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (settings.autoMonthlyEnabled) {
+                                "Monthly auto-ready (day ${settings.deliveryDayOfMonth}) · Request mid-month anytime"
+                            } else {
+                                "Send mid-month or monthly PDF summary to email"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = onOpenStatementCenter,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("reports_request_statement_button")
+                    ) {
+                        Text("Send")
+                    }
+                }
+            }
         }
 
         // 1. Category Pie / Donut Chart Card

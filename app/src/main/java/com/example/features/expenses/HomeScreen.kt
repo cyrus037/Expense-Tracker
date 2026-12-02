@@ -23,13 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -57,6 +61,7 @@ import com.example.DashboardState
 import com.example.R
 import com.example.core.ui.MonthSelectorBar
 import com.example.core.util.CurrencyFormatter
+import com.example.core.util.YearMonthKey
 import com.example.features.categories.Category
 import com.example.features.categories.CategoryIconRegistry
 import com.example.features.categories.DefaultCategories
@@ -72,6 +77,8 @@ fun HomeScreen(
     onEditExpense: (Expense) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
     onManageCategories: () -> Unit,
+    onSendAutoStatement: (YearMonthKey) -> Unit,
+    onDismissAutoStatement: (YearMonthKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -93,6 +100,17 @@ fun HomeScreen(
                 hasPendingWrites = dashboard.hasPendingWrites,
                 fromCache = dashboard.fromCache
             )
+        }
+
+        dashboard.pendingAutoStatementMonth?.let { readyMonth ->
+            item(key = "auto_statement_ready_${readyMonth.storageKey}") {
+                MonthlyStatementReadyBanner(
+                    month = readyMonth,
+                    recipientEmail = dashboard.statementSettings.settings.recipientEmail,
+                    onSendNow = { onSendAutoStatement(readyMonth) },
+                    onDismiss = { onDismissAutoStatement(readyMonth) }
+                )
+            }
         }
 
         item(key = "hero_summary") {
@@ -145,6 +163,70 @@ fun HomeScreen(
                         onDelete = { onDeleteExpense(expense) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyStatementReadyBanner(
+    month: YearMonthKey,
+    recipientEmail: String,
+    onSendNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auto_statement_ready_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MarkEmailRead,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${month.formatFull()} statement ready",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    text = "Tap to email PDF to $recipientEmail",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            FilledTonalButton(
+                onClick = onSendNow,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("send_ready_statement_button")
+            ) {
+                Text("Send")
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

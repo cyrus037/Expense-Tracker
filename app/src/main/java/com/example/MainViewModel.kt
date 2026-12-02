@@ -17,6 +17,10 @@ import com.example.features.expenses.ExpenseDayGroup
 import com.example.features.expenses.ExpenseRepository
 import com.example.features.expenses.ExpensesSnapshotResult
 import com.example.features.expenses.PaymentMethod
+import com.example.features.statements.MonthlyStatementReport
+import com.example.features.statements.StatementRepository
+import com.example.features.statements.StatementSettings
+import com.example.features.statements.StatementSettingsSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,18 +60,27 @@ data class DashboardState(
     val totalBudgetedPaise: Long = 0L,
     val totalSpentOnBudgetedPaise: Long = 0L,
     val hasPendingWrites: Boolean = false,
-    val fromCache: Boolean = false
+    val fromCache: Boolean = false,
+    val statementSettings: StatementSettingsSnapshot = StatementSettingsSnapshot(
+        settings = StatementSettings(),
+        existsInFirestore = false
+    ),
+    val pendingAutoStatementMonth: YearMonthKey? = null
 )
 
 class MainViewModel(
     private val expenseRepository: ExpenseRepository,
     private val categoryRepository: CategoryRepository,
     private val budgetRepository: BudgetRepository,
-    private val currentUserId: String
+    private val statementRepository: StatementRepository,
+    private val currentUserId: String,
+    private val userEmail: String
 ) : ViewModel() {
 
     private val _selectedMonth = MutableStateFlow(YearMonthKey.current())
     val selectedMonth: StateFlow<YearMonthKey> = _selectedMonth.asStateFlow()
+
+    private val _dismissedAutoStatementMonth = MutableStateFlow<String?>(null)
 
     private val expensesFlow: StateFlow<UiState<ExpensesSnapshotResult>> =
         expenseRepository.observeExpenses(currentUserId)
@@ -123,12 +136,45 @@ class MainViewModel(
                 initialValue = UiState.Success(emptyList())
             )
 
-    val dashboardState: StateFlow<UiState<DashboardState>> = combine(
+    private val statementSettingsFlow: StateFlow<StatementSettingsSnapshot> =
+        statementRepository.observeSettings(currentUserId, userEmail)
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing statement settings", rootError)
+                emit(
+                    StatementSettingsSnapshot(
+                        settings = StatementSettings(userId = currentUserId, recipientEmail = userEmail),
+                        existsInFirestore = false
+                    )
+                )
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = StatementSettingsSnapshot(
+                    settings = StatementSettings(userId = currentUserId, recipientEmail = userEmail),
+                    existsInFirestore = false
+                )
+            )
+
+    private val baseDataFlow = combine(
         _selectedMonth,
         expensesFlow,
         categoriesFlow,
         budgetsFlow
     ) { month, expState, catState, budState ->
+        Quad(month, expState, catState, budState)
+    }
+
+    val dashboardState: StateFlow<UiState<DashboardState>> = combine(
+        baseDataFlow,
+        statementSettingsFlow,
+        _dismissedAutoStatementMonth
+    ) { (month, expState, catState, budState), settingsSnap, dismissedMonth ->
         when {
             expState is UiState.Error -> UiState.Error(expState.message)
             catState is UiState.Error -> UiState.Error(catState.message)
@@ -138,7 +184,11 @@ class MainViewModel(
                 val snapshot = (expState as UiState.Success).data
                 val categories = (catState as? UiState.Success)?.data ?: DefaultCategories.ALL
                 val budgets = (budState as? UiState.Success)?.data ?: emptyList()
-                UiState.Success(buildDashboard(month, snapshot, categories, budgets))
+                val pendingMonth = settingsSnap.settings.pendingAutoStatementMonth()
+                    ?.takeIf { it.storageKey != dismissedMonth }
+                UiState.Success(
+                    buildDashboard(month, snapshot, categories, budgets, settingsSnap, pendingMonth)
+                )
             }
         }
     }.stateIn(
@@ -147,11 +197,15 @@ class MainViewModel(
         initialValue = UiState.Loading
     )
 
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
     private fun buildDashboard(
         selectedMonth: YearMonthKey,
         snapshot: ExpensesSnapshotResult,
         categories: List<Category>,
-        budgets: List<Budget>
+        budgets: List<Budget>,
+        settingsSnapshot: StatementSettingsSnapshot,
+        pendingAutoStatementMonth: YearMonthKey?
     ): DashboardState {
         val categoryMap = categories.associateBy { it.id }
         val allExpenses = snapshot.expenses
@@ -248,8 +302,135 @@ class MainViewModel(
             totalBudgetedPaise = totalBudgetedPaise,
             totalSpentOnBudgetedPaise = totalSpentOnBudgetedPaise,
             hasPendingWrites = snapshot.hasPendingWrites,
-            fromCache = snapshot.fromCache
+            fromCache = snapshot.fromCache,
+            statementSettings = settingsSnapshot,
+            pendingAutoStatementMonth = pendingAutoStatementMonth
         )
+    }
+
+    /**
+     * Compiles a complete statement report for a single calendar month (mid-month MTD if current month).
+     */
+    fun buildStatementReport(targetMonth: YearMonthKey): MonthlyStatementReport {
+        val isCurrent = targetMonth == YearMonthKey.current()
+        val startMillis = DateUtils.monthStartMillis(targetMonth)
+        val endMillis = if (isCurrent) {
+            DateUtils.endOfDayMillis(System.currentTimeMillis())
+        } else {
+            DateUtils.monthEndMillis(targetMonth)
+        }
+        val label = if (isCurrent) {
+            "${targetMonth.formatFull()} (Mid-Month)"
+        } else {
+            targetMonth.formatFull()
+        }
+        val slug = if (isCurrent) "${targetMonth.storageKey}_MTD" else "${targetMonth.storageKey}_Full"
+        return buildStatementReportForRange(
+            startDateMillis = startMillis,
+            endDateMillis = endMillis,
+            periodLabel = label,
+            fileSlug = slug,
+            isMultiMonth = false,
+            completedMonth = if (isCurrent) null else targetMonth
+        )
+    }
+
+    /**
+     * Compiles a complete statement report for any custom or preset date range directly from live
+     * on-device cached Firestore data.
+     */
+    fun buildStatementReportForRange(
+        startDateMillis: Long,
+        endDateMillis: Long,
+        periodLabel: String,
+        fileSlug: String,
+        isMultiMonth: Boolean,
+        completedMonth: YearMonthKey? = null
+    ): MonthlyStatementReport {
+        val normalizedStart = DateUtils.startOfDayMillis(minOf(startDateMillis, endDateMillis))
+        val normalizedEnd = DateUtils.endOfDayMillis(maxOf(startDateMillis, endDateMillis))
+
+        val allExpenses = (expensesFlow.value as? UiState.Success)?.data?.expenses.orEmpty()
+        val categories = (categoriesFlow.value as? UiState.Success)?.data ?: DefaultCategories.ALL
+        val budgets = (budgetsFlow.value as? UiState.Success)?.data ?: emptyList()
+        val categoryMap = categories.associateBy { it.id }
+
+        val rangedExpenses = allExpenses
+            .filter { it.dateMillis in normalizedStart..normalizedEnd }
+            .sortedByDescending { it.dateMillis }
+
+        val totalPaise = rangedExpenses.sumOf { it.amountPaise }
+        val paymentTotals = PaymentMethod.entries.associateWith { method ->
+            rangedExpenses.filter { it.parsedPaymentMethod() == method }.sumOf { it.amountPaise }
+        }
+        val spentByCategory = rangedExpenses.groupBy { it.categoryId }
+        val slices = spentByCategory
+            .map { (catId, list) ->
+                val cat = categoryMap[catId] ?: DefaultCategories.FALLBACK
+                val total = list.sumOf { it.amountPaise }
+                val pct = if (totalPaise > 0L) total.toFloat() / totalPaise.toFloat() else 0f
+                CategorySlice(category = cat, totalPaise = total, count = list.size, percentage = pct)
+            }
+            .sortedByDescending { it.totalPaise }
+
+        val budgetByCatId = budgets.associateBy { it.categoryId }
+        val budgetStatuses = categories.map { category ->
+            val spent = spentByCategory[category.id]?.sumOf { it.amountPaise } ?: 0L
+            CategoryBudgetStatus(
+                category = category,
+                budget = budgetByCatId[category.id],
+                spentPaise = spent
+            )
+        }.filter { it.budget != null }
+
+        return MonthlyStatementReport(
+            periodLabel = periodLabel,
+            startDateMillis = normalizedStart,
+            endDateMillis = normalizedEnd,
+            fileSlug = fileSlug,
+            isMultiMonth = isMultiMonth,
+            completedMonth = completedMonth,
+            totalPaise = totalPaise,
+            expenses = rangedExpenses,
+            categoryById = categoryMap,
+            categorySlices = slices,
+            paymentMethodTotals = paymentTotals,
+            budgetStatuses = budgetStatuses
+        )
+    }
+
+    fun dismissAutoStatementBanner(month: YearMonthKey) {
+        _dismissedAutoStatementMonth.value = month.storageKey
+    }
+
+    fun saveStatementSchedule(
+        recipientEmail: String,
+        autoMonthlyEnabled: Boolean,
+        deliveryDayOfMonth: Int,
+        includeTransactions: Boolean,
+        includeBudgets: Boolean,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        val currentSnap = statementSettingsFlow.value
+        viewModelScope.launch {
+            val result = statementRepository.saveSettings(
+                recipientEmail = recipientEmail,
+                autoMonthlyEnabled = autoMonthlyEnabled,
+                deliveryDayOfMonth = deliveryDayOfMonth,
+                includeTransactions = includeTransactions,
+                includeBudgets = includeBudgets,
+                lastSentYearMonth = currentSnap.settings.lastSentYearMonth,
+                existsInFirestore = currentSnap.existsInFirestore
+            )
+            onResult(result)
+        }
+    }
+
+    fun markStatementSent(month: YearMonthKey) {
+        val currentSnap = statementSettingsFlow.value
+        viewModelScope.launch {
+            statementRepository.markMonthSent(month.storageKey, currentSnap)
+        }
     }
 
     fun selectPreviousMonth() {

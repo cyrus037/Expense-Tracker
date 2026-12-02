@@ -321,3 +321,75 @@ test("Owner can create, list, update, and delete valid monthly budgets; mismatch
 
   await assertSucceeds(col.doc("cat_food").delete());
 });
+
+// --- STATEMENT SETTINGS VALIDATION ---
+
+test("Owner can create and update statement settings; cross-user and invalid payloads rejected", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+  const settingsRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("settings")
+    .doc("statement");
+
+  const validSettings = {
+    userId: ALICE_UID,
+    recipientEmail: "alice@example.com",
+    autoMonthlyEnabled: true,
+    deliveryDayOfMonth: 1,
+    includeTransactions: true,
+    includeBudgets: true,
+    lastSentYearMonth: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertSucceeds(settingsRef.set(validSettings));
+  await assertSucceeds(settingsRef.get());
+
+  // Cross-user read/write denied
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("statement").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("settings")
+      .doc("statement")
+      .update({ autoMonthlyEnabled: false, updatedAt: new Date(Date.now() - 1000) })
+  );
+
+  // Valid partial update
+  await assertSucceeds(
+    settingsRef.update({
+      deliveryDayOfMonth: 5,
+      lastSentYearMonth: "2026-11",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Invalid deliveryDayOfMonth (out of 1..28), invalid lastSentYearMonth, arbitrary settingId, ghost field
+  await assertFails(
+    settingsRef.update({
+      deliveryDayOfMonth: 31,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    settingsRef.update({
+      lastSentYearMonth: "2026/11",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("settings")
+      .doc("other_doc")
+      .set(validSettings)
+  );
+});

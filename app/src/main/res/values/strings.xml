@@ -5,6 +5,15 @@
     <string name="auth_tagline">Track every rupee with calm clarity</string>
     <string name="auth_subtitle">Smart INR expense tracking, visual monthly insights, category budgets, and seamless offline-first cloud sync.</string>
     <string name="auth_google_button">Continue with Google</string>
+    <string name="auth_phone_title">Sign in with Phone</string>
+    <string name="auth_phone_number_label">Mobile Number</string>
+    <string name="auth_send_otp">Send OTP</string>
+    <string name="auth_sending_otp">Sending OTP…</string>
+    <string name="auth_otp_label">6-Digit OTP</string>
+    <string name="auth_verify_otp">Verify &amp; Sign In</string>
+    <string name="auth_verifying_otp">Verifying…</string>
+    <string name="auth_resend_otp">Resend OTP</string>
+    <string name="auth_change_phone">Change number</string>
     <string name="auth_signing_in">Signing in…</string>
     <string name="auth_sign_out">Sign out</string>
     <string name="auth_feature_inr">Exact paise-level INR precision</string>
@@ -50,4 +59,14 @@
     <string name="cd_theme_toggle">Switch theme</string>
     <string name="cd_account_menu">Account menu</string>
     <string name="cd_delete_expense">Delete expense</string>
+    <string name="cd_email_statement">Monthly statement &amp; email summary</string>
+    <string name="action_send_statement">Send Statement</string>
+    <string name="action_send_resend_email">Send Statement via Email</string>
+    <string name="action_sending_email">Sending statement…</string>
+    <string name="action_share_email_app">Share via Email App</string>
+    <string name="action_email_pdf">Email PDF Statement</string>
+    <string name="action_email_summary_text">Email Text Summary</string>
+    <string name="action_pick_date_range">Pick Custom Dates</string>
+    <string name="statement_sheet_title">Statements &amp; Email Summary</string>
+    <string name="statement_ready_title">Monthly statement is ready</string>
 </resources>

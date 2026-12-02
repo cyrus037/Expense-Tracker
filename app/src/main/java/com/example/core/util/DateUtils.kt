@@ -133,4 +133,67 @@ object DateUtils {
     fun formatPickerDate(millis: Long): String {
         return SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(millis))
     }
+
+    fun startOfDayMillis(millis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    fun endOfDayMillis(millis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+
+    fun monthStartMillis(month: YearMonthKey): Long {
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, month.year)
+            set(Calendar.MONTH, month.month - 1)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    fun monthEndMillis(month: YearMonthKey): Long {
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, month.year)
+            set(Calendar.MONTH, month.month - 1)
+            set(Calendar.DAY_OF_MONTH, month.daysInMonth())
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+
+    fun monthsAgoStartMillis(monthsBack: Int): Long {
+        return Calendar.getInstance().apply {
+            add(Calendar.MONTH, -monthsBack)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    fun formatDateRange(startMillis: Long, endMillis: Long): String {
+        val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        return "${fmt.format(Date(startMillis))} – ${fmt.format(Date(endMillis))}"
+    }
+
+    fun formatFileDate(millis: Long): String {
+        return SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(millis))
+    }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ForwardToInbox
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.TrackChanges
@@ -98,6 +99,12 @@ import com.example.features.expenses.ExpenseFormSheet
 import com.example.features.expenses.ExpenseRepository
 import com.example.features.expenses.HomeScreen
 import com.example.features.reports.ReportsScreen
+import com.example.features.statements.ResendDeliveryResult
+import com.example.features.statements.ResendEmailService
+import com.example.features.statements.StatementCenterSheet
+import com.example.features.statements.StatementDispatchResult
+import com.example.features.statements.StatementDispatcher
+import com.example.features.statements.StatementRepository
 import com.example.ui.theme.PaisaFlowTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
@@ -203,7 +210,9 @@ private fun PaisaFlowMainShell(
                     expenseRepository = ExpenseRepository(db),
                     categoryRepository = CategoryRepository(db),
                     budgetRepository = BudgetRepository(db),
-                    currentUserId = currentUser.uid
+                    statementRepository = StatementRepository(db),
+                    currentUserId = currentUser.uid,
+                    userEmail = currentUser.email.orEmpty()
                 )
             }
         }
@@ -214,8 +223,73 @@ private fun PaisaFlowMainShell(
     var showExpenseForm by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    var showStatementSheet by remember { mutableStateOf(false) }
     var showAccountMenu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val dispatchStatementViaApp: (
+        com.example.features.statements.MonthlyStatementReport,
+        String,
+        Boolean,
+        Boolean,
+        Boolean
+    ) -> Unit = { report, recipient, attachPdf, includeBudgets, includeTransactions ->
+        val result = StatementDispatcher.launchEmailStatement(
+            context = context,
+            report = report,
+            recipientEmail = recipient,
+            accountName = currentUser.displayName,
+            attachPdf = attachPdf,
+            includeBudgets = includeBudgets,
+            includeTransactions = includeTransactions
+        )
+        if (result is StatementDispatchResult.LaunchedEmail && report.completedMonth != null) {
+            viewModel.markStatementSent(report.completedMonth)
+        }
+        scope.launch {
+            val msg = when (result) {
+                is StatementDispatchResult.LaunchedEmail ->
+                    if (result.withPdf) "PDF statement prepared for ${result.recipient}"
+                    else "Email summary prepared for ${result.recipient}"
+                is StatementDispatchResult.CopiedFallback -> result.message
+                is StatementDispatchResult.Failed -> result.message
+            }
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+        }
+    }
+
+    val sendStatementViaResend: (
+        com.example.features.statements.MonthlyStatementReport,
+        String,
+        Boolean,
+        Boolean,
+        Boolean,
+        (ResendDeliveryResult) -> Unit
+    ) -> Unit = { report, recipient, attachPdf, includeBudgets, includeTransactions, onComplete ->
+        scope.launch {
+            val result = ResendEmailService.sendStatementEmail(
+                context = context,
+                report = report,
+                recipientEmail = recipient,
+                accountName = currentUser.displayName,
+                attachPdf = attachPdf,
+                includeBudgets = includeBudgets,
+                includeTransactions = includeTransactions
+            )
+            if (result is ResendDeliveryResult.Sent && report.completedMonth != null) {
+                viewModel.markStatementSent(report.completedMonth)
+            }
+            onComplete(result)
+            val snackbarMsg = when (result) {
+                is ResendDeliveryResult.Sent ->
+                    if (result.withPdf) "Statement & PDF emailed to ${result.recipient}"
+                    else "Statement emailed to ${result.recipient}"
+                is ResendDeliveryResult.NotConfigured -> result.message
+                is ResendDeliveryResult.Failed -> result.message
+            }
+            snackbarHostState.showSnackbar(snackbarMsg, duration = SnackbarDuration.Long)
+        }
+    }
 
     // Return to Home tab on system back press from secondary tabs
     BackHandler(enabled = activeTab != AppTab.HOME) {
@@ -265,6 +339,15 @@ private fun PaisaFlowMainShell(
                     },
                     actions = {
                         IconButton(
+                            onClick = { showStatementSheet = true },
+                            modifier = Modifier.testTag("top_statement_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ForwardToInbox,
+                                contentDescription = stringResource(R.string.cd_email_statement)
+                            )
+                        }
+                        IconButton(
                             onClick = onCycleThemeMode,
                             modifier = Modifier.testTag("theme_toggle_button")
                         ) {
@@ -299,14 +382,19 @@ private fun PaisaFlowMainShell(
                                 Column(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
+                                    val primaryIdentity = currentUser.displayName?.takeIf { it.isNotBlank() }
+                                        ?: currentUser.phoneNumber?.takeIf { it.isNotBlank() }
+                                        ?: "Signed in"
+                                    val secondaryIdentity = currentUser.email?.takeIf { it.isNotBlank() }
+                                        ?: currentUser.phoneNumber?.takeIf { it.isNotBlank() && it != primaryIdentity }
                                     Text(
-                                        text = currentUser.displayName ?: "Signed in",
+                                        text = primaryIdentity,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    currentUser.email?.let { email ->
+                                    secondaryIdentity?.let { subtitle ->
                                         Text(
-                                            text = email,
+                                            text = subtitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -512,7 +600,30 @@ private fun PaisaFlowMainShell(
                                                     }
                                                 }
                                             },
-                                            onManageCategories = { showCategorySheet = true }
+                                            onManageCategories = { showCategorySheet = true },
+                                            onSendAutoStatement = { readyMonth ->
+                                                val settings = dashboard.statementSettings.settings
+                                                val report = viewModel.buildStatementReport(readyMonth)
+                                                val recipient = settings.recipientEmail.ifBlank { currentUser.email.orEmpty() }
+                                                if (ResendEmailService.isConfigured()) {
+                                                    sendStatementViaResend(
+                                                        report,
+                                                        recipient,
+                                                        true,
+                                                        settings.includeBudgets,
+                                                        settings.includeTransactions
+                                                    ) {}
+                                                } else {
+                                                    dispatchStatementViaApp(
+                                                        report,
+                                                        recipient,
+                                                        true,
+                                                        settings.includeBudgets,
+                                                        settings.includeTransactions
+                                                    )
+                                                }
+                                            },
+                                            onDismissAutoStatement = viewModel::dismissAutoStatementBanner
                                         )
                                     }
 
@@ -522,7 +633,8 @@ private fun PaisaFlowMainShell(
                                             onPreviousMonth = viewModel::selectPreviousMonth,
                                             onNextMonth = viewModel::selectNextMonth,
                                             onJumpToCurrentMonth = viewModel::selectCurrentMonth,
-                                            onSelectMonth = viewModel::selectMonth
+                                            onSelectMonth = viewModel::selectMonth,
+                                            onOpenStatementCenter = { showStatementSheet = true }
                                         )
                                     }
 
@@ -580,6 +692,34 @@ private fun PaisaFlowMainShell(
                 viewModel.deleteCustomCategory(catId, onDone)
             },
             onDismiss = { showCategorySheet = false }
+        )
+    }
+
+    if (showStatementSheet) {
+        val currentDash = (uiState as? UiState.Success)?.data
+        val selectedMonth = currentDash?.selectedMonth ?: com.example.core.util.YearMonthKey.current()
+        val settingsSnap = currentDash?.statementSettings
+            ?: com.example.features.statements.StatementSettingsSnapshot(
+                settings = com.example.features.statements.StatementSettings(
+                    userId = currentUser.uid,
+                    recipientEmail = currentUser.email.orEmpty()
+                ),
+                existsInFirestore = false
+            )
+        StatementCenterSheet(
+            selectedMonth = selectedMonth,
+            settingsSnapshot = settingsSnap,
+            isResendConfigured = ResendEmailService.isConfigured(),
+            buildReportForMonth = viewModel::buildStatementReport,
+            buildReportForRange = { start, end, label, slug, multi ->
+                viewModel.buildStatementReportForRange(start, end, label, slug, multi)
+            },
+            onSendViaResend = sendStatementViaResend,
+            onDispatchEmailApp = dispatchStatementViaApp,
+            onSaveSchedule = { email, autoEnabled, day, incTx, incBudgets, onDone ->
+                viewModel.saveStatementSchedule(email, autoEnabled, day, incTx, incBudgets, onDone)
+            },
+            onDismiss = { showStatementSheet = false }
         )
     }
 }

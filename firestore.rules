@@ -102,6 +102,28 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidStatementSettings(data, userId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.recipientEmail is string &&
+             data.recipientEmail.size() <= 120 &&
+             data.autoMonthlyEnabled is bool &&
+             data.deliveryDayOfMonth is int &&
+             data.deliveryDayOfMonth >= 1 &&
+             data.deliveryDayOfMonth <= 28 &&
+             data.includeTransactions is bool &&
+             data.includeBudgets is bool &&
+             data.lastSentYearMonth is string &&
+             (data.lastSentYearMonth == '' ||
+              (data.lastSentYearMonth.size() == 7 && data.lastSentYearMonth.matches('^[0-9]{4}-[0-9]{2}$'))) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     // --- USER-SCOPED COLLECTIONS ---
 
     match /users/{userId} {
@@ -192,6 +214,39 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      // Statement Settings: users/{userId}/settings/statement
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'statement';
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         settingId == 'statement' &&
+                         incoming().keys().hasAll([
+                           'userId', 'recipientEmail', 'autoMonthlyEnabled',
+                           'deliveryDayOfMonth', 'includeTransactions', 'includeBudgets',
+                           'lastSentYearMonth', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'recipientEmail', 'autoMonthlyEnabled',
+                           'deliveryDayOfMonth', 'includeTransactions', 'includeBudgets',
+                           'lastSentYearMonth', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStatementSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         settingId == 'statement' &&
+                         isValidStatementSettings(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'recipientEmail', 'autoMonthlyEnabled', 'deliveryDayOfMonth',
+                           'includeTransactions', 'includeBudgets', 'lastSentYearMonth',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && settingId == 'statement';
       }
     }
   }
